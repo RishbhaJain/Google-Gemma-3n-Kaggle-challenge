@@ -14,6 +14,8 @@ notebook.
   and evaluation pipeline with pinned model and dataset revisions.
 - Added fail-closed data provenance, split-integrity, leakage, adapter, and
   experiment-fingerprint checks.
+- Made validation-based model selection auditable by recording the winning
+  checkpoint and the complete content-free validation-loss trace.
 - Implemented paired base-versus-QLoRA evaluation with bootstrap uncertainty,
   length-sliced loss analysis, generation-health diagnostics, and synchronized
   latency, throughput, and VRAM measurement.
@@ -59,6 +61,10 @@ The training summary also fingerprints every saved adapter and tokenizer file.
 Evaluation recomputes that directory fingerprint before loading the model, so
 modified, incomplete, or mixed-run weights fail closed instead of being reported
 under the original training metadata.
+The summary also records every scheduled validation loss and fails closed unless
+the checkpoint loaded at the end of training matches the recorded best metric.
+This makes the lowest-validation-loss selection claim independently reviewable
+without storing any training examples or model outputs.
 For completion loss, exact match, and token F1, a seeded paired bootstrap resamples
 the same prompts for both variants and reports a 95% confidence interval around the
 QLoRA-minus-base delta. Loss resamples retain completion-token weights, so their

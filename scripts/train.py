@@ -17,6 +17,7 @@ from gemma_experiment.integrity import (
     validate_split_checksum,
 )
 from gemma_experiment.provenance import capture_runtime_environment
+from gemma_experiment.selection import build_model_selection_summary
 
 GIBIBYTE = 1024**3
 
@@ -171,6 +172,7 @@ def main() -> None:
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
     train_result = trainer.train()
+    model_selection = build_model_selection_summary(trainer.state)
     validation = trainer.evaluate()
     training_gpu_memory = summarize_training_gpu_memory(torch.cuda, gpu_memory_baseline)
 
@@ -204,6 +206,7 @@ def main() -> None:
         "trainable_parameter_percent": 100 * trainable_parameters / total_parameters,
         "train_metrics": train_result.metrics,
         "validation_metrics": validation,
+        "model_selection": model_selection,
         "training_gpu_memory": training_gpu_memory,
         "environment": capture_runtime_environment(torch),
         "config": config,

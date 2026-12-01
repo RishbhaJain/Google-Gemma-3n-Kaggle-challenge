@@ -1,6 +1,96 @@
+from types import SimpleNamespace
+
 import pytest
 
+from gemma_experiment.selection import (
+    build_model_selection_summary,
+    validate_model_selection_summary,
+    validate_training_model_selection,
+)
 from scripts.train import capture_gpu_memory_baseline, summarize_training_gpu_memory
+
+
+def test_model_selection_summary_binds_best_checkpoint_to_validation_trace():
+    state = SimpleNamespace(
+        best_model_checkpoint="artifacts/checkpoints/checkpoint-20",
+        best_metric=0.75,
+        log_history=[
+            {"loss": 1.2, "step": 5},
+            {"eval_loss": 0.9, "step": 10},
+            {"eval_loss": 0.75, "step": 20},
+            {"eval_loss": 0.8, "step": 30},
+        ],
+    )
+
+    summary = build_model_selection_summary(state)
+
+    assert summary == {
+        "metric": "eval_loss",
+        "greater_is_better": False,
+        "selected_checkpoint": "checkpoint-20",
+        "selected_step": 20,
+        "selected_validation_loss": 0.75,
+        "evaluations": [
+            {"step": 10, "eval_loss": 0.9},
+            {"step": 20, "eval_loss": 0.75},
+            {"step": 30, "eval_loss": 0.8},
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    ("state", "message"),
+    [
+        (
+            SimpleNamespace(best_model_checkpoint=None, best_metric=0.5, log_history=[]),
+            "no best validation checkpoint",
+        ),
+        (
+            SimpleNamespace(
+                best_model_checkpoint="artifacts/checkpoints/final",
+                best_metric=0.5,
+                log_history=[{"eval_loss": 0.5, "step": 10}],
+            ),
+            "unexpected name",
+        ),
+        (
+            SimpleNamespace(
+                best_model_checkpoint="artifacts/checkpoints/checkpoint-20",
+                best_metric=0.5,
+                log_history=[{"eval_loss": 0.6, "step": 20}],
+            ),
+            "does not match",
+        ),
+    ],
+)
+def test_model_selection_summary_fails_closed_on_incomplete_evidence(state, message):
+    with pytest.raises(RuntimeError, match=message):
+        build_model_selection_summary(state)
+
+
+def test_model_selection_summary_rejects_a_nonminimum_checkpoint():
+    summary = {
+        "metric": "eval_loss",
+        "greater_is_better": False,
+        "selected_checkpoint": "checkpoint-20",
+        "selected_step": 20,
+        "selected_validation_loss": 0.8,
+        "evaluations": [
+            {"step": 10, "eval_loss": 0.7},
+            {"step": 20, "eval_loss": 0.8},
+        ],
+    }
+
+    with pytest.raises(RuntimeError, match="not the lowest"):
+        validate_model_selection_summary(summary)
+
+
+def test_saved_training_summary_requires_selection_evidence(tmp_path):
+    summary_path = tmp_path / "training_summary.json"
+    summary_path.write_text("{}", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="must be an object"):
+        validate_training_model_selection(summary_path)
 
 
 class FakeCuda:

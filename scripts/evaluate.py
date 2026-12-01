@@ -34,6 +34,7 @@ from gemma_experiment.metrics import (
     token_sequence_health,
 )
 from gemma_experiment.provenance import capture_runtime_environment
+from gemma_experiment.selection import validate_training_model_selection
 
 LENGTH_SLICE_BOUNDARIES = {
     "original_prompt_tokens": [128, 256, 512],
@@ -496,6 +497,7 @@ def main() -> None:
     training_summary_sha256 = validate_artifact_config(
         adapter_path / "training_summary.json", config_report["config_sha256"]
     )
+    validate_training_model_selection(adapter_path / "training_summary.json")
     adapter_artifact_sha256 = validate_adapter_artifact(
         adapter_path, adapter_path / "training_summary.json"
     )
