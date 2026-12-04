@@ -261,6 +261,75 @@ def paired_bootstrap_statistic_delta(
     }
 
 
+def paired_bootstrap_rate_ratio(
+    baseline_numerators: list[float],
+    baseline_denominators: list[float],
+    candidate_numerators: list[float],
+    candidate_denominators: list[float],
+    *,
+    rate_name: str,
+    confidence: float = 0.95,
+    samples: int = 2_000,
+    seed: int = 3407,
+) -> dict[str, float | int | str]:
+    """Bootstrap a paired ratio between two aggregate rates.
+
+    Resampling preserves prompt alignment while recomputing each variant's rate
+    as ``sum(numerator) / sum(denominator)``. This avoids averaging per-request
+    rates, which would over-weight short requests, and expresses the comparison
+    as candidate divided by baseline so values above one indicate improvement.
+    """
+    lengths = {
+        len(baseline_numerators),
+        len(baseline_denominators),
+        len(candidate_numerators),
+        len(candidate_denominators),
+    }
+    if not baseline_numerators or len(lengths) != 1:
+        raise ValueError("rate inputs must have the same non-zero length")
+    if not isinstance(rate_name, str) or not rate_name.strip():
+        raise ValueError("rate_name must be a non-empty string")
+    if samples < 1:
+        raise ValueError("samples must be at least one")
+    if not 0 < confidence < 1:
+        raise ValueError("confidence must be between zero and one")
+    values = (
+        baseline_numerators + baseline_denominators + candidate_numerators + candidate_denominators
+    )
+    if not all(math.isfinite(value) for value in values):
+        raise ValueError("rate inputs must contain only finite values")
+    if any(value <= 0 for value in values):
+        raise ValueError("rate inputs must contain only positive values")
+
+    def ratio(indices: list[int]) -> float:
+        baseline_rate = sum(baseline_numerators[index] for index in indices) / sum(
+            baseline_denominators[index] for index in indices
+        )
+        candidate_rate = sum(candidate_numerators[index] for index in indices) / sum(
+            candidate_denominators[index] for index in indices
+        )
+        return candidate_rate / baseline_rate
+
+    indices = list(range(len(baseline_numerators)))
+    observed_ratio = ratio(indices)
+    generator = random.Random(seed)
+    bootstrap_ratios = [ratio([generator.choice(indices) for _ in indices]) for _ in range(samples)]
+    alpha = 1 - confidence
+    return {
+        "statistic": rate_name,
+        "observed_ratio": observed_ratio,
+        "confidence_interval_low": percentile(bootstrap_ratios, alpha / 2),
+        "confidence_interval_high": percentile(bootstrap_ratios, 1 - alpha / 2),
+        "probability_improved": sum(value > 1 for value in bootstrap_ratios) / samples,
+        "improvement_direction": "higher",
+        "reference_value": 1.0,
+        "paired_examples": len(indices),
+        "confidence": confidence,
+        "bootstrap_samples": samples,
+        "seed": seed,
+    }
+
+
 def paired_weighted_bootstrap_delta(
     baseline: list[float],
     candidate: list[float],
