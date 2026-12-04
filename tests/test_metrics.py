@@ -6,6 +6,7 @@ from gemma_experiment.metrics import (
     exact_match,
     normalize_answer,
     paired_bootstrap_delta,
+    paired_bootstrap_rate_ratio,
     paired_bootstrap_statistic_delta,
     paired_weighted_bootstrap_delta,
     paired_weighted_slice_deltas,
@@ -231,6 +232,73 @@ def test_paired_statistic_bootstrap_preserves_pairing_for_tail_latency():
         seed=7,
         lower_is_better=True,
     )
+
+
+def test_paired_rate_bootstrap_recomputes_aggregate_throughput():
+    result = paired_bootstrap_rate_ratio(
+        [10.0, 100.0],
+        [1.0, 10.0],
+        [20.0, 100.0],
+        [1.0, 20.0],
+        rate_name="tokens_per_second",
+        samples=500,
+        seed=7,
+    )
+
+    assert result["statistic"] == "tokens_per_second"
+    assert result["observed_ratio"] == pytest.approx(4 / 7)
+    assert result["confidence_interval_low"] == pytest.approx(0.5)
+    assert result["confidence_interval_high"] == pytest.approx(2.0)
+    assert 0.2 < result["probability_improved"] < 0.3
+    assert result["reference_value"] == 1.0
+    assert result["paired_examples"] == 2
+    assert result == paired_bootstrap_rate_ratio(
+        [10.0, 100.0],
+        [1.0, 10.0],
+        [20.0, 100.0],
+        [1.0, 20.0],
+        rate_name="tokens_per_second",
+        samples=500,
+        seed=7,
+    )
+
+
+@pytest.mark.parametrize(
+    (
+        "baseline_numerators",
+        "baseline_denominators",
+        "candidate_numerators",
+        "candidate_denominators",
+        "kwargs",
+        "message",
+    ),
+    [
+        ([], [], [], [], {}, "same non-zero length"),
+        ([1.0], [1.0, 2.0], [1.0], [1.0], {}, "same non-zero length"),
+        ([1.0], [1.0], [1.0], [1.0], {"rate_name": ""}, "non-empty string"),
+        ([1.0], [0.0], [1.0], [1.0], {}, "only positive"),
+        ([math.nan], [1.0], [1.0], [1.0], {}, "only finite"),
+    ],
+)
+def test_paired_rate_bootstrap_rejects_invalid_inputs(
+    baseline_numerators,
+    baseline_denominators,
+    candidate_numerators,
+    candidate_denominators,
+    kwargs,
+    message,
+):
+    rate_name = kwargs.pop("rate_name", "rate")
+    with pytest.raises(ValueError, match=message):
+        paired_bootstrap_rate_ratio(
+            baseline_numerators,
+            baseline_denominators,
+            candidate_numerators,
+            candidate_denominators,
+            rate_name=rate_name,
+            samples=20,
+            **kwargs,
+        )
 
 
 @pytest.mark.parametrize(

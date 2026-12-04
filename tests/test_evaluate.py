@@ -250,6 +250,9 @@ def test_comparison_report_contract_is_versioned_paired_and_directional():
     assert bootstrap["latency_p95_seconds"]["statistic"] == "p95"
     assert bootstrap["latency_p95_seconds"]["observed_delta"] == pytest.approx(-0.2)
     assert bootstrap["latency_p95_seconds"]["improvement_direction"] == "lower"
+    assert bootstrap["tokens_per_second_ratio"]["statistic"] == "tokens_per_second"
+    assert bootstrap["tokens_per_second_ratio"]["observed_ratio"] == pytest.approx(1.25)
+    assert bootstrap["tokens_per_second_ratio"]["probability_improved"] == 1.0
     assert bootstrap["unique_token_ratio"]["improvement_direction"] == "higher"
     assert report["completion_loss_slices"]["completion_tokens"]["has_observed_regression"] is False
 

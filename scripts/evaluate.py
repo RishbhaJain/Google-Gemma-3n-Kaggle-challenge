@@ -24,6 +24,7 @@ from gemma_experiment.integrity import (
 from gemma_experiment.metrics import (
     exact_match,
     paired_bootstrap_delta,
+    paired_bootstrap_rate_ratio,
     paired_bootstrap_statistic_delta,
     paired_weighted_bootstrap_delta,
     paired_weighted_slice_deltas,
@@ -41,7 +42,7 @@ LENGTH_SLICE_BOUNDARIES = {
     "completion_tokens": [64, 128, 256],
 }
 
-RESULT_SCHEMA_VERSION = 2
+RESULT_SCHEMA_VERSION = 3
 DELTA_METRICS = (
     "completion_loss",
     "completion_perplexity",
@@ -220,6 +221,14 @@ def build_comparison_report(
             statistic=lambda values: percentile(values, 0.95),
             statistic_name="p95",
             lower_is_better=True,
+            **bootstrap_options,
+        ),
+        "tokens_per_second_ratio": paired_bootstrap_rate_ratio(
+            [record["generated_tokens"] for record in base_records],
+            [record["latency_seconds"] for record in base_records],
+            [record["generated_tokens"] for record in adapter_records],
+            [record["latency_seconds"] for record in adapter_records],
+            rate_name="tokens_per_second",
             **bootstrap_options,
         ),
         "generation_limit_hit": paired_bootstrap_delta(
@@ -581,6 +590,12 @@ def main() -> None:
                 "counts and timings are retained for audit. Paired bootstrap intervals "
                 "quantify QLoRA-minus-base mean, p50, and p95 latency deltas while "
                 "resampling identical prompts for both variants; lower is better."
+            ),
+            "throughput": (
+                "Aggregate generated-token throughput is total output tokens divided by "
+                "total measured generation time. A paired bootstrap resamples identical "
+                "prompts, recomputes both aggregate rates, and reports the QLoRA-to-base "
+                "ratio; values above one indicate higher QLoRA throughput."
             ),
             "generation_limit_hit_rate": (
                 "Fraction of measured responses that consume max_new_tokens without emitting "
