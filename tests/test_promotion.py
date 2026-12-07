@@ -10,12 +10,13 @@ from gemma_experiment.promotion import (
     validate_promotion_policy,
 )
 from scripts.check_promotion import main
+from scripts.evaluate import RESULT_SCHEMA_VERSION
 
 
 def policy():
     return {
         "schema_version": 2,
-        "result_schema_version": 2,
+        "result_schema_version": RESULT_SCHEMA_VERSION,
         "evidence": {
             "experiment_config_sha256": "a" * 64,
             "minimum_completion_loss_examples": 2,
@@ -42,7 +43,7 @@ def result():
         "confidence": 0.95,
     }
     return {
-        "schema_version": 2,
+        "schema_version": RESULT_SCHEMA_VERSION,
         "experiment_config_sha256": "a" * 64,
         "dataset_manifest_sha256": "b" * 64,
         "test_split_sha256": "c" * 64,
@@ -132,7 +133,10 @@ def test_promotion_reports_each_failed_guardrail():
 @pytest.mark.parametrize(
     "mutation,message",
     [
-        (lambda value: value.update(schema_version=3), "result.schema_version"),
+        (
+            lambda value: value.update(schema_version=RESULT_SCHEMA_VERSION + 1),
+            "result.schema_version",
+        ),
         (
             lambda value: value["base"].update(latency_p95_seconds=0.0),
             "result.base.latency_p95_seconds must be positive",
@@ -205,6 +209,7 @@ def test_checked_in_policy_matches_the_versioned_contract():
     checked_in = json.loads(Path("configs/promotion_policy.json").read_text(encoding="utf-8"))
 
     assert validate_promotion_policy(checked_in) == checked_in
+    assert checked_in["result_schema_version"] == RESULT_SCHEMA_VERSION
 
 
 def test_cli_returns_nonzero_for_an_ineligible_adapter(tmp_path, monkeypatch, capsys):
