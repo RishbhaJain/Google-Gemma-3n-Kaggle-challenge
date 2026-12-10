@@ -44,7 +44,10 @@ normalized exact duplicates or high-similarity prompt shingles cross split
 boundaries. The content-safe audit records only split names, source indices, and
 similarity scores, never dataset text. Training never sees the test split. Both model
 variants are evaluated from scratch on the same host and examples. Evaluation
-fails closed if the held-out split no longer matches its manifest checksum. The
+captures both runtime snapshots and fails closed if Python, PyTorch, CUDA/cuDNN,
+GPU identity or capability, device memory, or package versions differ between
+the base and QLoRA measurements. It also fails closed if the held-out split no
+longer matches its manifest checksum. The
 Gemma 3 chat template is applied consistently in training and evaluation, and
 completion-loss tokenization left-truncates prompts while preserving every target
 token. The versioned result artifact reports the exact number of scored examples, completion

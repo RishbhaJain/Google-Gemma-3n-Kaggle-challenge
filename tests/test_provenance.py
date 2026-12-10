@@ -1,6 +1,12 @@
+import copy
 from importlib.metadata import PackageNotFoundError
 
-from gemma_experiment.provenance import capture_runtime_environment
+import pytest
+
+from gemma_experiment.provenance import (
+    capture_runtime_environment,
+    validate_runtime_environment_alignment,
+)
 
 
 class FakeCudnn:
@@ -84,3 +90,36 @@ def test_runtime_provenance_has_explicit_cpu_values():
     assert environment["gpu_total_memory_gib"] is None
     assert environment["gpu_compute_capability"] is None
     assert environment["packages"] == {"datasets": "3.2.0"}
+
+
+def test_runtime_alignment_accepts_identical_variant_environments():
+    environment = capture_runtime_environment(
+        FakeTorch(cuda_available=True),
+        cuda_required=True,
+        package_names=("datasets", "unsloth"),
+        version_lookup=fake_version_lookup,
+    )
+
+    validate_runtime_environment_alignment(environment, copy.deepcopy(environment))
+
+
+def test_runtime_alignment_fails_closed_with_content_safe_field_paths():
+    baseline = capture_runtime_environment(
+        FakeTorch(cuda_available=True),
+        cuda_required=True,
+        package_names=("datasets", "unsloth"),
+        version_lookup=fake_version_lookup,
+    )
+    candidate = copy.deepcopy(baseline)
+    candidate["gpu"] = "different-secret-gpu"
+    candidate["packages"]["datasets"] = "different-secret-version"
+    candidate["packages"]["peft"] = "different-secret-package"
+
+    with pytest.raises(RuntimeError) as error:
+        validate_runtime_environment_alignment(baseline, candidate)
+
+    message = str(error.value)
+    assert "gpu" in message
+    assert "packages.datasets" in message
+    assert "packages.peft" in message
+    assert "different-secret" not in message

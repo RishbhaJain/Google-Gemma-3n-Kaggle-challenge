@@ -25,8 +25,10 @@ The versioned result artifact records:
 - base-to-adapter deltas, experiment configuration, and hardware/software versions.
 
 The checked-in contract requires CUDA and excludes three warm-up requests per
-variant from measured latency. Run the commands in the repository README on one
-CUDA host, then run `python -m scripts.check_promotion`. The promotion gate uses
+variant from measured latency. The evaluator also compares the complete base and
+QLoRA runtime snapshots and refuses to publish a mixed-environment comparison.
+Run the commands in the repository README on one CUDA host, then run
+`python -m scripts.check_promotion`. The promotion gate uses
 conservative paired confidence bounds for quality and degeneration plus explicit
 p95-latency and reserved-memory ratios. Inspect the generated JSON and gate report,
 and commit the result artifact only when all stages complete successfully.

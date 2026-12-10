@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import platform
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
@@ -67,3 +67,43 @@ def capture_runtime_environment(
         }
     )
     return environment
+
+
+def _environment_differences(
+    baseline: Mapping[str, object],
+    candidate: Mapping[str, object],
+    *,
+    prefix: str = "",
+) -> list[str]:
+    """Return differing field paths without exposing environment values."""
+    differences: list[str] = []
+    for key in sorted(set(baseline) | set(candidate)):
+        path = f"{prefix}.{key}" if prefix else key
+        if key not in baseline or key not in candidate:
+            differences.append(path)
+            continue
+        baseline_value = baseline[key]
+        candidate_value = candidate[key]
+        if isinstance(baseline_value, Mapping) and isinstance(candidate_value, Mapping):
+            differences.extend(
+                _environment_differences(
+                    baseline_value,
+                    candidate_value,
+                    prefix=path,
+                )
+            )
+        elif baseline_value != candidate_value:
+            differences.append(path)
+    return differences
+
+
+def validate_runtime_environment_alignment(
+    baseline: Mapping[str, object], candidate: Mapping[str, object]
+) -> None:
+    """Fail closed when model variants were not measured in one runtime."""
+    differences = _environment_differences(baseline, candidate)
+    if differences:
+        raise RuntimeError(
+            "Runtime environment changed between base and QLoRA evaluation: "
+            + ", ".join(differences)
+        )
