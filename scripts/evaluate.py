@@ -34,7 +34,10 @@ from gemma_experiment.metrics import (
     token_f1,
     token_sequence_health,
 )
-from gemma_experiment.provenance import capture_runtime_environment
+from gemma_experiment.provenance import (
+    capture_runtime_environment,
+    validate_runtime_environment_alignment,
+)
 from gemma_experiment.selection import validate_training_model_selection
 
 LENGTH_SLICE_BOUNDARIES = {
@@ -524,9 +527,10 @@ def main() -> None:
     base_metrics, environment, base_records, base_loss_records = evaluate_variant(
         model_path=model_config["name"], revision=model_revision, **common
     )
-    adapter_metrics, _, adapter_records, adapter_loss_records = evaluate_variant(
+    adapter_metrics, adapter_environment, adapter_records, adapter_loss_records = evaluate_variant(
         model_path=str(adapter_path), **common
     )
+    validate_runtime_environment_alignment(environment, adapter_environment)
     bootstrap_options = {
         "confidence": eval_config["bootstrap_confidence"],
         "samples": eval_config["bootstrap_samples"],
