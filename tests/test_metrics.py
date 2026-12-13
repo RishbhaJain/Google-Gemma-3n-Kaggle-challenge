@@ -8,6 +8,7 @@ from gemma_experiment.metrics import (
     paired_bootstrap_delta,
     paired_bootstrap_rate_ratio,
     paired_bootstrap_statistic_delta,
+    paired_slice_deltas,
     paired_weighted_bootstrap_delta,
     paired_weighted_slice_deltas,
     percentile,
@@ -409,6 +410,58 @@ def test_weighted_length_slices_preserve_pairing_and_token_weights():
     assert report["largest_delta_slice"] == "513+"
     assert report["largest_delta"] == pytest.approx(1.0)
     assert report["has_observed_regression"] is True
+
+
+def test_paired_request_slices_preserve_pairing_and_metric_direction():
+    report = paired_slice_deltas(
+        [0.7, 0.8, 0.6],
+        [0.8, 0.5, 0.7],
+        [64, 600, 700],
+        boundaries=[128, 256, 512],
+    )
+
+    assert [item["slice"] for item in report["slices"]] == ["1-128", "513+"]
+    assert report["slices"][1]["base_mean"] == pytest.approx(0.7)
+    assert report["slices"][1]["candidate_mean"] == pytest.approx(0.6)
+    assert report["slices"][1]["delta_candidate_minus_base"] == pytest.approx(-0.1)
+    assert report["largest_regression_slice"] == "513+"
+    assert report["largest_regression"] == pytest.approx(0.1)
+    assert report["has_observed_regression"] is True
+
+    latency = paired_slice_deltas(
+        [1.0, 2.0],
+        [0.8, 2.5],
+        [64, 600],
+        boundaries=[128, 256, 512],
+        lower_is_better=True,
+    )
+
+    assert latency["improvement_direction"] == "lower"
+    assert latency["largest_regression_slice"] == "513+"
+    assert latency["largest_regression"] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize(
+    ("baseline", "candidate", "slice_values", "boundaries", "message"),
+    [
+        ([], [], [], [10], "same non-zero length"),
+        ([1.0], [1.0, 2.0], [1], [10], "same non-zero length"),
+        ([1.0], [1.0], [], [10], "must match"),
+        ([1.0], [1.0], [0], [10], "must be positive"),
+        ([1.0], [math.nan], [1], [10], "finite values"),
+        ([1.0], [1.0], [1], [10, 10], "unique, strictly increasing"),
+    ],
+)
+def test_paired_request_slices_reject_invalid_inputs(
+    baseline, candidate, slice_values, boundaries, message
+):
+    with pytest.raises(ValueError, match=message):
+        paired_slice_deltas(
+            baseline,
+            candidate,
+            slice_values,
+            boundaries=boundaries,
+        )
 
 
 @pytest.mark.parametrize(

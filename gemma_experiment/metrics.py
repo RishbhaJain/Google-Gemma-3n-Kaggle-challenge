@@ -465,3 +465,78 @@ def paired_weighted_slice_deltas(
         "largest_delta": largest_delta["delta_candidate_minus_base"],
         "has_observed_regression": largest_delta["delta_candidate_minus_base"] > 0,
     }
+
+
+def paired_slice_deltas(
+    baseline: list[float],
+    candidate: list[float],
+    slice_values: list[int],
+    *,
+    boundaries: list[int],
+    lower_is_better: bool = False,
+) -> dict[str, object]:
+    """Report paired mean deltas in deterministic request-length buckets.
+
+    The same request indices define each base and candidate slice. Direction-aware
+    regression scores make latency and failure-rate metrics comparable with quality
+    metrics without changing the reported candidate-minus-base delta.
+    """
+    if not baseline or len(baseline) != len(candidate):
+        raise ValueError("baseline and candidate must have the same non-zero length")
+    if len(slice_values) != len(baseline):
+        raise ValueError("slice values must match the paired values")
+    if not all(math.isfinite(value) for value in baseline + candidate):
+        raise ValueError("slice inputs must contain only finite values")
+    if any(type(value) is not int or value < 1 for value in slice_values):
+        raise ValueError("slice values must be positive integers")
+    if (
+        not boundaries
+        or any(type(boundary) is not int or boundary < 1 for boundary in boundaries)
+        or boundaries != sorted(set(boundaries))
+    ):
+        raise ValueError("boundaries must be unique, strictly increasing positive integers")
+
+    groups: list[list[int]] = [[] for _ in range(len(boundaries) + 1)]
+    for index, value in enumerate(slice_values):
+        bucket = next(
+            (position for position, boundary in enumerate(boundaries) if value <= boundary),
+            len(boundaries),
+        )
+        groups[bucket].append(index)
+
+    labels = [f"1-{boundaries[0]}"]
+    labels.extend(
+        f"{lower + 1}-{upper}" for lower, upper in zip(boundaries[:-1], boundaries[1:], strict=True)
+    )
+    labels.append(f"{boundaries[-1] + 1}+")
+
+    slices = []
+    for label, indices in zip(labels, groups, strict=True):
+        if not indices:
+            continue
+        base_mean = sum(baseline[index] for index in indices) / len(indices)
+        candidate_mean = sum(candidate[index] for index in indices) / len(indices)
+        delta = candidate_mean - base_mean
+        regression = delta if lower_is_better else -delta
+        slices.append(
+            {
+                "slice": label,
+                "examples": len(indices),
+                "observed_min": min(slice_values[index] for index in indices),
+                "observed_max": max(slice_values[index] for index in indices),
+                "base_mean": base_mean,
+                "candidate_mean": candidate_mean,
+                "delta_candidate_minus_base": delta,
+                "regression_score": regression,
+            }
+        )
+
+    largest_regression = max(slices, key=lambda item: item["regression_score"])
+    return {
+        "boundaries": boundaries,
+        "improvement_direction": "lower" if lower_is_better else "higher",
+        "slices": slices,
+        "largest_regression_slice": largest_regression["slice"],
+        "largest_regression": largest_regression["regression_score"],
+        "has_observed_regression": largest_regression["regression_score"] > 0,
+    }
