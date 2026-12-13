@@ -17,8 +17,8 @@ notebook.
 - Made validation-based model selection auditable by recording the winning
   checkpoint and the complete content-free validation-loss trace.
 - Implemented paired base-versus-QLoRA evaluation with bootstrap uncertainty,
-  length-sliced loss analysis, generation-health diagnostics, and synchronized
-  latency, throughput, and VRAM measurement.
+  prompt-length-sliced loss, quality, health, and latency analysis, plus synchronized
+  throughput and VRAM measurement.
 - Defined a versioned result contract with synthetic CPU tests so CI can validate
   evaluation correctness without downloading model weights or the dataset.
 - Kept unrun GPU results explicitly pending instead of presenting synthetic or
@@ -85,6 +85,11 @@ The same paired loss records are also broken into fixed prompt- and completion-l
 slices. Each populated slice reports its example count, scored tokens, both weighted
 losses, and the QLoRA-minus-base delta, plus the largest observed delta. This catches
 length-specific regressions that an improved aggregate score could otherwise hide.
+Request-level exact match, token F1, latency, generation-cap hits, empty responses,
+token diversity, and repeated four-token windows are also grouped into the same fixed
+prompt-length buckets. Each metric records both means, the paired delta, its improvement
+direction, and the largest observed regression. This makes long-context quality or
+serving regressions visible even when the aggregate comparison looks acceptable.
 
 ## Run the experiment
 

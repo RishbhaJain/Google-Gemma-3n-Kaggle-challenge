@@ -26,6 +26,7 @@ from gemma_experiment.metrics import (
     paired_bootstrap_delta,
     paired_bootstrap_rate_ratio,
     paired_bootstrap_statistic_delta,
+    paired_slice_deltas,
     paired_weighted_bootstrap_delta,
     paired_weighted_slice_deltas,
     percentile,
@@ -45,7 +46,16 @@ LENGTH_SLICE_BOUNDARIES = {
     "completion_tokens": [64, 128, 256],
 }
 
-RESULT_SCHEMA_VERSION = 3
+RESULT_SCHEMA_VERSION = 4
+GENERATION_SLICE_METRICS = {
+    "exact_match": False,
+    "token_f1": False,
+    "latency_seconds": True,
+    "generation_limit_hit": True,
+    "empty_response": True,
+    "unique_token_ratio": False,
+    "repeated_4gram_rate": True,
+}
 DELTA_METRICS = (
     "completion_loss",
     "completion_perplexity",
@@ -265,6 +275,7 @@ def build_comparison_report(
         },
         "paired_bootstrap": paired_bootstrap,
         "completion_loss_slices": build_loss_slice_report(base_loss_records, adapter_loss_records),
+        "generation_slices": build_generation_slice_report(base_records, adapter_records),
     }
 
 
@@ -305,6 +316,29 @@ def build_loss_slice_report(
             boundaries=boundaries,
         )
         for field, boundaries in LENGTH_SLICE_BOUNDARIES.items()
+    }
+
+
+def build_generation_slice_report(
+    baseline: list[dict[str, float]],
+    candidate: list[dict[str, float]],
+) -> dict[str, object]:
+    """Expose prompt-length-specific request regressions hidden by aggregates."""
+    validate_paired_generation_records(baseline, candidate)
+    prompt_lengths = [int(record["prompt_tokens"]) for record in baseline]
+    boundaries = LENGTH_SLICE_BOUNDARIES["original_prompt_tokens"]
+    return {
+        "slice_field": "prompt_tokens",
+        "metrics": {
+            metric: paired_slice_deltas(
+                [record[metric] for record in baseline],
+                [record[metric] for record in candidate],
+                prompt_lengths,
+                boundaries=boundaries,
+                lower_is_better=lower_is_better,
+            )
+            for metric, lower_is_better in GENERATION_SLICE_METRICS.items()
+        },
     }
 
 

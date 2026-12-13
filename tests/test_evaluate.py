@@ -4,6 +4,7 @@ from scripts.evaluate import (
     DELTA_METRICS,
     RESULT_SCHEMA_VERSION,
     build_comparison_report,
+    build_generation_slice_report,
     build_loss_slice_report,
     generation_limit_hit,
     select_generation_examples,
@@ -218,6 +219,32 @@ def test_loss_slice_report_exposes_prompt_and_completion_regressions():
     assert report["completion_tokens"]["has_observed_regression"] is True
 
 
+def test_generation_slice_report_exposes_long_prompt_quality_and_latency_regressions():
+    baseline = [
+        generation_record(0),
+        {**generation_record(1), "prompt_tokens": 600.0, "latency_seconds": 1.0},
+    ]
+    candidate = [
+        generation_record(0, candidate=True),
+        {
+            **generation_record(1, candidate=True),
+            "prompt_tokens": 600.0,
+            "token_f1": 0.5,
+            "latency_seconds": 1.5,
+        },
+    ]
+
+    report = build_generation_slice_report(baseline, candidate)
+
+    assert report["slice_field"] == "prompt_tokens"
+    assert report["metrics"]["token_f1"]["largest_regression_slice"] == "513+"
+    assert report["metrics"]["token_f1"]["largest_regression"] == pytest.approx(0.2)
+    assert report["metrics"]["token_f1"]["has_observed_regression"] is True
+    assert report["metrics"]["latency_seconds"]["largest_regression_slice"] == "513+"
+    assert report["metrics"]["latency_seconds"]["largest_regression"] == pytest.approx(0.5)
+    assert report["metrics"]["latency_seconds"]["improvement_direction"] == "lower"
+
+
 def test_comparison_report_contract_is_versioned_paired_and_directional():
     base_records = [generation_record(0), generation_record(1)]
     adapter_records = [
@@ -255,6 +282,7 @@ def test_comparison_report_contract_is_versioned_paired_and_directional():
     assert bootstrap["tokens_per_second_ratio"]["probability_improved"] == 1.0
     assert bootstrap["unique_token_ratio"]["improvement_direction"] == "higher"
     assert report["completion_loss_slices"]["completion_tokens"]["has_observed_regression"] is False
+    assert report["generation_slices"]["metrics"]["token_f1"]["has_observed_regression"] is False
 
 
 def test_comparison_report_rejects_unpaired_records():
